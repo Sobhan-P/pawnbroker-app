@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import Link from 'next/link';
 import { IClient } from '@/types';
 import { formatDateIST, getTodayIST } from '@/lib/dateUtils';
@@ -69,19 +69,27 @@ export default function EmployeePage() {
     window.open(`https://wa.me/919442008965?text=${encodeURIComponent(message)}`, '_blank');
   }
 
+  // Only the newest search may show its results.
+  const latestSearch = useRef(0);
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     if (!search.trim()) return;
+    const id = ++latestSearch.current;
     setLoading(true);
     setSearched(true);
-    const [resActive, resClosed] = await Promise.all([
-      fetch(`/api/clients?search=${encodeURIComponent(search)}`),
-      fetch(`/api/clients-closed?search=${encodeURIComponent(search)}`),
-    ]);
-    const active = resActive.ok ? await resActive.json().catch(() => []) : [];
-    const closed = resClosed.ok ? await resClosed.json().catch(() => []) : [];
-    setClients([...(Array.isArray(active) ? active : []), ...(Array.isArray(closed) ? closed : [])]);
-    setLoading(false);
+    try {
+      const [resActive, resClosed] = await Promise.all([
+        fetch(`/api/clients?search=${encodeURIComponent(search)}`),
+        fetch(`/api/clients-closed?search=${encodeURIComponent(search)}`),
+      ]);
+      const active = resActive.ok ? await resActive.json().catch(() => []) : [];
+      const closed = resClosed.ok ? await resClosed.json().catch(() => []) : [];
+      if (id === latestSearch.current) setClients([...(Array.isArray(active) ? active : []), ...(Array.isArray(closed) ? closed : [])]);
+    } catch {
+      if (id === latestSearch.current) setClients([]);
+    } finally {
+      if (id === latestSearch.current) setLoading(false);
+    }
   }
 
   return (

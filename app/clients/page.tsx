@@ -25,6 +25,11 @@ function ActiveClientsContent() {
   }, []);
 
   useEffect(() => {
+    // Only the newest request may fill the list. Typing while the first
+    // (all-loans) load was still running let that slower response arrive
+    // last and replace the search results. Typing is also debounced so each
+    // keystroke does not start its own request.
+    const controller = new AbortController();
     setLoading(true);
     const params = new URLSearchParams();
     if (search) params.set('search', search);
@@ -34,9 +39,13 @@ function ActiveClientsContent() {
     } else if (filter !== 'all') {
       params.set('filter', filter);
     }
-    fetch(`/api/clients?${params}`)
-      .then((r) => r.json())
-      .then((data) => { setClients(Array.isArray(data) ? data : []); setLoading(false); });
+    const t = setTimeout(() => {
+      fetch(`/api/clients?${params}`, { signal: controller.signal })
+        .then((r) => r.json())
+        .then((data) => { setClients(Array.isArray(data) ? data : []); setLoading(false); })
+        .catch((err) => { if (err?.name !== 'AbortError') setLoading(false); });
+    }, search ? 300 : 0);
+    return () => { clearTimeout(t); controller.abort(); };
   }, [search, filter, selectedBank]);
 
   return (

@@ -14,14 +14,23 @@ export default function ClosedRecordsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    // Only the newest request may fill the list. Typing while the first
+    // (all-loans) load was still running let that slower response arrive
+    // last and replace the search results. Typing is also debounced so each
+    // keystroke does not start its own request.
+    const controller = new AbortController();
     setLoading(true);
     const params = new URLSearchParams();
     if (search) params.set('search', search);
     if (from) params.set('from', from);
     if (to) params.set('to', to);
-    fetch(`/api/clients-closed?${params}`)
-      .then((r) => r.json())
-      .then((data) => { setClients(Array.isArray(data) ? data : []); setLoading(false); });
+    const t = setTimeout(() => {
+      fetch(`/api/clients-closed?${params}`, { signal: controller.signal })
+        .then((r) => r.json())
+        .then((data) => { setClients(Array.isArray(data) ? data : []); setLoading(false); })
+        .catch((err) => { if (err?.name !== 'AbortError') setLoading(false); });
+    }, search ? 300 : 0);
+    return () => { clearTimeout(t); controller.abort(); };
   }, [search, from, to]);
 
   return (
